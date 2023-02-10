@@ -1,4 +1,4 @@
-## Installation
+# Installation
 
 `torch.redstone` can be installed via pip.
 ```sh
@@ -6,7 +6,7 @@ pip install torch.redstone
 ```
 You will have to install [PyTorch](https://pytorch.org/) separately. `torch.redstone` works with any version (CPU/CUDA/ROCm) of `torch`.
 
-## Using `torch.redstone`
+# Using `torch.redstone`
 The main namespace of `torch.redstone` is `torch_redstone`.
 ```python
 import torch_redstone as rst
