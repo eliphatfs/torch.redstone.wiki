@@ -16,15 +16,19 @@ random.seed(seed)
 
 ### `torch_to_numpy`
 > ```python
-> rst.torch_to_numpy(data: Any)
+> rst.torch_to_numpy(data: Any, strict = False)
 > ```
 Recursively fetch `torch.Tensor` in `list`, `dict`, `ObjectProxy`, `tuple`, `set` as numpy array. Different from `Tensor.numpy()`, the function also supports tensors on GPU and in gradient graphs.
 
+Any element that is neither a recognized container nor an object with `.detach` method is returned as-is by default. An error will be raised in this case if `strict` is set to `True`.
+
 ### `torch_to`
 > ```python
-> rst.torch_to(data: Any, reference: Union[str, torch.device, torch.Tensor])
+> rst.torch_to(data: Any, reference: Union[str, torch.device, torch.Tensor], strict = False)
 > ```
 Recursively send `torch.Tensor` in `list`, `dict`, `ObjectProxy`, `tuple`, `set` to `reference` (calls `.to` on each element).
+
+Any element that is neither a recognized container nor an object with `.to` method is returned as-is by default. An error will be raised in this case if `strict` is set to `True`.
 
 ### `supercat`
 > ```python
