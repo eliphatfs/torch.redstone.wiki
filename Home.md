@@ -1,5 +1,5 @@
 Welcome to the `torch.redstone` documentation!
 
-# Contents
+## Contents
 + [[Getting Started|Getting Started]]
 + [[API Reference|API Reference]]
