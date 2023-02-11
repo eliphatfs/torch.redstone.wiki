@@ -22,4 +22,4 @@ print(rst.version.__version__)
 
 ## Next Steps
 + [[API Reference|API Reference]]
-+ [[Tutorial: MNIST in 20 lines|Tutorial: MNIST]]
++ [[Tutorial: MNIST (ResNet18)|Tutorial: MNIST]]
