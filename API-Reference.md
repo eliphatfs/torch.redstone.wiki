@@ -137,4 +137,8 @@ The available polyfills are:
 | :-: | :-: |
 | [`torch.cdist`](https://pytorch.org/docs/1.6.0/generated/torch.cdist.html#torch.cdist) | 1.3 |
 | [`torch.square`](https://pytorch.org/docs/1.5.0/torch.html#torch.square) | 1.5 |
+| [`torch.absolute`](https://pytorch.org/docs/stable/generated/torch.absolute.html) | 1.6 |
+| [`torch.arccos`](https://pytorch.org/docs/stable/generated/torch.arccos.html) | 1.7 |
+| [`torch.arcsin`](https://pytorch.org/docs/stable/generated/torch.arcsin.html) | 1.7 |
+| [`torch.arctan`](https://pytorch.org/docs/stable/generated/torch.arctan.html) | 1.7 |
 | [`torch.broadcast_to`](https://pytorch.org/docs/1.8.0/generated/torch.broadcast_to.html#torch.broadcast_to) | 1.8 |
