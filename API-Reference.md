@@ -16,7 +16,7 @@ Optionally:
 A `Loss` is similar to a `Metric`, but it can also access metric values so metrics can be easily aggregated into a loss function.
 
 Interface requirements:
-- `__callable__(self, inputs, model_return, metrics) -> torch.Tensor`
+- `__callable__(self, inputs, model_return, metrics) -> torch.Tensor`  
   You need to return a single-element tensor. In most use cases, the loss should be differentiable.
 
 ### `Processor`
