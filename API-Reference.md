@@ -1,4 +1,26 @@
 ## Interfaces
+`torch.redstone` interfaces are mainly designed around the training loop implementation, `rst.DefaultLoop`.
+
+### `Metric`
+A `Metric` is a callable function on feed inputs and model outputs. It also has a name, which is default to the class name of the metric.
+
+Interface requirements:
+- `__callable__(self, inputs, model_return) -> torch.Tensor`
+  You need to return a single-element tensor as the metric result for inputs and the model return.
+
+Optionally:
+- `@property name(self) -> str`
+  Override the name of the metric. You may also implement this by setting a `name` class attribute, or by setting an instance attribute, e.g., `self.name`.
+
+### `Loss`
+A `Loss` is similar to a `Metric`, but it can also access metric values so metrics can be easily aggregated into a loss function.
+
+Interface requirements:
+- `__callable__(self, inputs, model_return, metrics) -> torch.Tensor`
+  You need to return a single-element tensor. In most use cases, the loss should be differentiable.
+
+### `Processor`
+A `Processor` receives callbacks from the training loop. It can access or modify various aspects of training. `torch.redstone` has several built-in processors: a training process logger, a checkpoint saver, as well as some training techniques like adversarial training.
 
 ## Utility Functions
 ### `seed`
