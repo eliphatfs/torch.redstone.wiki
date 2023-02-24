@@ -5,11 +5,11 @@
 A `Metric` is a callable function on feed inputs and model outputs. It also has a name, which is default to the class name of the metric.
 
 Interface requirements:
-- `__callable__(self, inputs, model_return) -> torch.Tensor`
+- `__callable__(self, inputs, model_return) -> torch.Tensor`  
   You need to return a single-element tensor as the metric result for inputs and the model return.
 
 Optionally:
-- `@property name(self) -> str`
+- `@property name(self) -> str`  
   Override the name of the metric. You may also implement this by setting a `name` class attribute, or by setting an instance attribute, e.g., `self.name`.
 
 ### `Loss`
