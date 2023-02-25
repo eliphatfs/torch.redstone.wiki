@@ -18,7 +18,7 @@ This is a central class in `torch.redstone`, the default training loop. In most 
 
 Please see the dedicated documentation for the design principles in `torch.redstone` (WIP).
 
-Parameters:
+**Parameters:**
 + `model`: the target model in operation.
 + `task`: the target task. Please see the interfaces section for details about tasks.
 + `loss`: the loss for training. If set to `None` (the default), the `DefaultLoss` is applied, which finds the `Metric` whose name is `loss` (case insensitive). Please see the interfaces section for details about losses.
@@ -32,28 +32,86 @@ Parameters:
 + `num_workers`: the number of worker processes of the data loaders. Ignored if the `Task` returns data loaders already. Keyword-only argument. Defaults to `0` (data loaders run in the main process).
 + `amp`: enable or disable automatic mixed precision. Various operations would be converted into `FP16` operations instead of the default `FP32` to save memory, and also time if you have a moderately new CUDA GPU with tensor cores. In a few cases, e.g., empirically, precision tasks like image super resolution, you may see a significant decrease in model performance metrics with `amp`. Otherwise, it would be great to enable `amp`. Keyword-only argument. Defaults to `False`.
 
+**Methods:**
+> ```python
+> run(self, num_epochs, train=True, val=True, max_steps=None, quiet=False)
+> ```
+Runs the loop for `num_epochs` epochs.
+
+You may set to skip training or valiation by setting `train` and `val` to `False`, respectively.
+
+You may limit the maximum steps (batches) to run by setting `max_steps`.
+
+A progress bar will be displayed along with average statistics if `quiet` is `False.
+
+> ```python
+> create_data_loader(self, data: Union[Dataset, list], is_train: bool)
+> ```
+Called to create data loaders. Override to customize the process. `rst.collate_support_object_proxy` is the default collating function.
+
+By default, `shuffle` is enabled for training and disabled otherwise.
+
+> ```python
+> add_metric(self, metric: Metric)
+> ```
+Adds a `Metric` to track.
+
+> ```python
+> epoch(
+>     self,
+>     training: bool = False,
+>     epoch: Optional[int] = None,
+>     loader: Optional[DataLoader] = None,
+>     max_steps: Optional[int] = None,
+>     return_input: bool = False,
+>     return_pred: bool = False,
+>     quiet: bool = False
+> ) -> ResultInterface
+> ```
+Runs an epoch.
+
+You may specify the current status (training/validation) by setting `training` to `True` and `False`, respectively. This will affect the mode of the model (e.g., behavior of batch normalization and drop-out layers), as well as the data (training or valiation set).
+
+`epoch` will be displayed in the progress bar if `quiet` is not set.
+
+Override `loader` if you want to run the model on data other than the dataset provided by the `Task`.
+
+You may limit the number of batches run with `max_steps`.
+
+`return_input` and `return_pred` returns the feeds and/or predictions in `.inputs` and `.preds` as numpy arrays concatenated (as if the inputs/preds are run in a single batch).
+
 ## Interfaces
 `torch.redstone` interfaces are mainly designed around the training loop implementation, `rst.DefaultLoop`.
 
 ### Tasks
 A `Task` defines the data and metrics special to the task.
 
-Interface requirements:
-- `data(self) -> Tuple[Union[Dataset, DataLoader, list], Union[Dataset, DataLoader, list]]`  
-  You need to return a tuple of training and validation sets. They may be either `torch.util.data.Dataset`, `torch.util.data.DataLoader` instances or a list of data entries.
-- `metrics(self) -> Sequence[Metric]`  
-  You need to return a sequence (`tuple`, `list`, etc.) of metrics. It is recommended that you place the metrics related with the task here like accuracy and loss components. Model-specific metrics to monitor can be assigned during the construction of the training loop.
+**Interface requirements:**
+> ```python
+> data(self) -> Tuple[Union[Dataset, DataLoader, list], Union[Dataset, DataLoader, list]]
+> ```
+You need to return a tuple of training and validation sets. They may be either `torch.util.data.Dataset`, `torch.util.data.DataLoader` instances or a list of data entries.
+
+> ```python
+> metrics(self) -> Sequence[Metric]
+> ```
+You need to return a sequence (`tuple`, `list`, etc.) of metrics. It is recommended that you place the metrics related with the task here like accuracy and loss components. Model-specific metrics to monitor can be assigned during the construction of the training loop.
 
 ### Metrics
 A `Metric` is a callable function on feed inputs and model outputs. It also has a name, which is default to the class name of the metric.
 
-Interface requirements:
-- `__callable__(self, inputs, model_return) -> torch.Tensor`  
-  You need to return a single-element tensor as the metric result for inputs and the model return.
+**Interface requirements:**
+> ```python
+> __call__(self, inputs, model_return) -> torch.Tensor
+> ```
+You need to return a single-element tensor as the metric result for inputs and the model return.
 
-Optionally:
-- `@property name(self) -> str`  
-  Override the name of the metric. You may also implement this by setting a `name` class attribute, or by setting an instance attribute, e.g., `self.name`.
+**Optional overwrites:**
+> ```python
+> @property
+> name(self) -> str
+> ```
+Override the name of the metric. You may also implement this by setting a `name` class attribute, or by setting an instance attribute, e.g., `self.name`.
 
 `torch.redstone` contains implementations for binary and categorical accuracy (`BinaryAcc` and `CategoricalAcc`) that has a `redstone()` method to construct a `Metric` from, with a default name `Acc`.
 `torch.redstone` also adds a `redstone()` method to all the `torch.nn` losses that conveniently converts it into an instance of `Metric`:
@@ -62,12 +120,12 @@ Optionally:
 > redstone(self, name: str = ..., pred_path: AttrPathType = 'logits', label_path: AttrPathType = 'y')
 > ```
 
-Parameters:
+**Parameters:**
 + `name`: the name of the metric. Defaults to `Loss` for `torch.nn` losses and `Acc` for `BinaryAcc` and `CategoricalAcc`.
 + `pred_path`: the prediction attribute that we should visit to apply the loss. Defaults to `logits`. Please kindly visit the design principles page if you don't understand what this means and you care about it.
 + `label_path`: the target attribute that we should visit to apply the loss. Defaults to `y`.
 
-Example:
+**Example:**
 ```python
 torch.nn.CrossEntropyLoss().redstone()
 ```
@@ -75,14 +133,17 @@ torch.nn.CrossEntropyLoss().redstone()
 ### Losses
 A `Loss` is similar to a `Metric`, but it can also access metric values so metrics can be easily aggregated into a loss function.
 
-Interface requirements:
-- `__callable__(self, inputs, model_return, metrics) -> torch.Tensor`  
-  You need to return a single-element tensor. In most use cases, the loss should be differentiable.
+**Interface requirements:**
+> ```python
+> __call__(self, inputs, model_return, metrics) -> torch.Tensor
+> ```  
+You need to return a single-element tensor. In most use cases, the loss should be differentiable.
 
 The `DefaultLoss` returns `metrics.loss`, i.e. the `Metric` whose name is either `LOSS`, `Loss` or `loss`.
 
-You may also implement a metric as both a `Metric` as a `Loss`, by giving a default value to `metrics`, e.g., `None`. For example:
+You may also implement a metric as both a `Metric` as a `Loss`, by giving a default value to `metrics`, e.g., `None`.
 
+**Example:**
 ```python
 class MSELoss(rst.Loss, rst.Metric):
     def __call__(self, inputs, model_return, metrics=None) -> torch.Tensor:
@@ -94,26 +155,40 @@ class MSELoss(rst.Loss, rst.Metric):
 ### Processors
 A `Processor` receives callbacks from the training loop. It can access or modify various aspects of training. `torch.redstone` has several built-in processors: a training process logger `Logger`, a checkpoint saver `BestSaver`, as well as some training techniques like adversarial training `AdvTrainingPGD`.
 
-Utility methods:
+**Utility methods:**
 > ```python
 > feed(self, model: nn.Module, inputs)
 > ```
 Feeds the inputs to the model, applying the `Adapter`. (Directly forwarding `model` does not apply the adapter, which may incur trouble sometimes.)
 
-Attributes:
+**Attributes:**
 - `gscaler`: `torch.cuda.amp.GradScaler`. If you need to run backward propagations (BP) in the processor, and you want to best support `amp`, you will need to scale the gradients by calling `self.gscaler.scale` on the target before you BP.
 
-Available callbacks:
-- `pre_forward(self, inputs, model: nn.Module) -> Any`  
-  Run before the forward of the `model` is called. `inputs` are transformed by `Adapter` before calling the method. If you return anything, the inputs will be replaced by the return value in the later processing chain as well as the model step.
-- `post_forward(self, inputs, model: nn.Module, model_return) -> Any`  
-  Run after the forward pass of the `model` and before the backward pass. If you return anything, the `model_return` will be replaced by the return value in the later processing chain as well as the metric & loss computations and the backward pass.
-- `post_step(self, model: nn.Module, optimizer: torch.optim.Optimizer, metrics)`  
-  Run after the backward pass of the `model` after the `optimizer` has updated the `model`.
-- `pre_epoch(self, model: nn.Module, epoch: int)`  
-  Run before a new epoch begins.
-- `post_epoch(self, model: nn.Module, epoch: int, epoch_result: EpochResultInterface)`  
-  Run after an epoch ends.
+**Available callbacks:**
+> ```python
+> pre_forward(self, inputs, model: nn.Module) -> Any
+> ```
+Run before the forward of the `model` is called. `inputs` are transformed by `Adapter` before calling the method. If you return anything, the inputs will be replaced by the return value in the later processing chain as well as the model step.
+
+> ```python
+> post_forward(self, inputs, model: nn.Module, model_return) -> Any
+> ```
+Run after the forward pass of the `model` and before the backward pass. If you return anything, the `model_return` will be replaced by the return value in the later processing chain as well as the metric & loss computations and the backward pass.
+
+> ```python
+> post_step(self, model: nn.Module, optimizer: torch.optim.Optimizer, metrics)
+> ```
+Run after the backward pass of the `model` after the `optimizer` has updated the `model`.
+
+> ```python
+> pre_epoch(self, model: nn.Module, epoch: int)
+> ```
+Run before a new epoch begins.
+
+> ```python
+> post_epoch(self, model: nn.Module, epoch: int, epoch_result: EpochResultInterface)
+> ```
+Run after an epoch ends.
 
 ## Available Implemented Interfaces
 
@@ -140,8 +215,9 @@ You may call `dispose()` to release the catch. It will also automatically releas
 > ```python
 > rst.catch_output_from(module: nn.Module, check_catch_count: Optional[int] = 1, raise_stop_execution: bool = False)
 > ```
-Similar to `catch_input_to`, with an additional parameter `raise_stop_execution` to stop the execution by raising an exception (e.g., in a big model where you only want the outputs from some early layer). It is recommended to use it together with `catching_scope()`, for example:
+Similar to `catch_input_to`, with an additional parameter `raise_stop_execution` to stop the execution by raising an exception (e.g., in a big model where you only want the outputs from some early layer). It is recommended to use it together with `catching_scope()`.
 
+**Example:**
 ```python
 tch = Net()  # teacher model
 # registration stage
@@ -199,7 +275,7 @@ Any element that is neither a recognized container nor an object with `.to` meth
 Similar to `torch.cat`, but supports broadcasting. If the tensors have different number of dimensions,
 singleton dimensions are prepended first to align the dimensions.
 
-For example:
+**Example:**
 ```python3
 import torch
 import torch_redstone as rst
@@ -262,7 +338,7 @@ Subclass of `torch.nn.Module`.
 
 Executes a lambda function `lam` in `forward`.
 
-Example:
+**Example:**
 ```python3
 import torch
 import torch_redstone as rst
@@ -279,7 +355,7 @@ print(net(torch.ones(5)))
 > ```
 A meter utility to track the average statistics (loss, accuracy, etc.) during an epoch.
 
-Example:
+**Example:**
 ```python3
 import torch
 import torch_redstone as rst
