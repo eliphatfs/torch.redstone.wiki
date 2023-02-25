@@ -1,7 +1,50 @@
+## Training Loop
+> ```python
+> rst.DefaultLoop(
+>     model: torch.nn.Module,
+>     task: Task,
+>     loss: Optional[Loss] = None,
+>     metrics: Optional[Sequence[Union[Metric, EllipsisType]]] = None,
+>     processors: Sequence[Processor] = None,
+>     optimizer: Union[str, torch.optim.Optimizer] = 'adam',
+>     adapter: Adapter = Adapter(),
+>     scheduler: Optional[torch.optim.lr_scheduler._LRScheduler] = None,
+>     scheduler_base: Literal['epoch', 'step'] = 'step',
+>     *,
+>     batch_size=32, num_workers=0, amp=False
+> )
+> ```
+This is a central class in `torch.redstone`, the default training loop. In most cases, it would be sufficient to use this class to train and test models. If you need to do more customization, you may also derive a new class that inherits this `DefaultLoop`.
+
+Please see the dedicated documentation for the design principles in `torch.redstone` (WIP).
+
+Parameters:
++ `model`: the target model in operation.
++ `task`: the target task. Please see the interfaces section for details about tasks.
++ `loss`: the loss for training. If set to `None` (the default), the `DefaultLoss` is applied, which finds the `Metric` whose name is `loss` (case insensitive). Please see the interfaces section for details about losses.
++ `metrics`: the metrics to record and monitor. If set to `None` (the default), the metrics defined by the `Task` will be applied. Otherwise, it should be a `Metric` list. The list may also contain a `...` which stands for the metrics defined by the `Task`. Default displayed name for a metric is its class name. This can be overridden by setting `metric.name`. In returned `ObjectProxy` for metrics, attribute names are lower-case displayed names. Please see the interfaces section for details about metrics.
++ `processors`: the list of processors. If set to `None` (the default), a default `Logger` will be applied. Please see the interfaces section for details about processors.
++ `optimizer`: a `torch.optim.Optimizer` instance or a `str`: `sgd`, `adam`, `rmsprop` or `adadelta`. The `sgd` is the `SGD` optimizer with learning rate `0.01` and nesterov momentum `0.9`. Other strings refer to a default parameters (suggested in relevant papers) of that optimizer.
++ `adapter`: an adapter intended to offer a chance to unify input/output interfaces of different models (maybe from different sources) without having to make a wrapper around them. Please see the interfaces section for details about adapters.
++ `scheduler`: a learning rate scheduler. An example is the cyclic learning rate (CLR) scheduler: `torch.optim.lr_scheduler.CyclicLR(optimizer, 0.0, 0.2)`.
++ `scheduler_base`: the base step of the learning rate scheduler. According to the value (`epoch` or `step`), the learning rate schedule will be advanced each epoch or each iteration step, respectively.
++ `batch_size`: the batch size used to create the data loaders. Ignored if the `Task` returns data loaders already. Keyword-only argument. Defaults to `32`.
++ `num_workers`: the number of worker processes of the data loaders. Ignored if the `Task` returns data loaders already. Keyword-only argument. Defaults to `0` (data loaders run in the main process).
++ `amp`: enable or disable automatic mixed precision. Various operations would be converted into `FP16` operations instead of the default `FP32` to save memory, and also time if you have a moderately new CUDA GPU with tensor cores. In a few cases, e.g., empirically, precision tasks like image super resolution, you may see a significant decrease in model performance metrics with `amp`. Otherwise, it would be great to enable `amp`. Keyword-only argument. Defaults to `False`.
+
 ## Interfaces
 `torch.redstone` interfaces are mainly designed around the training loop implementation, `rst.DefaultLoop`.
 
-### `Metric`
+### Tasks
+A `Task` defines the data and metrics special to the task.
+
+Interface requirements:
+- `data(self) -> Tuple[Union[Dataset, DataLoader, list], Union[Dataset, DataLoader, list]]`  
+  You need to return a tuple of training and validation sets. They may be either `torch.util.data.Dataset`, `torch.util.data.DataLoader` instances or a list of data entries.
+- `metrics(self) -> Sequence[Metric]`  
+  You need to return a sequence (`tuple`, `list`, etc.) of metrics. It is recommended that you place the metrics related with the task here like accuracy and loss components. Model-specific metrics to monitor can be assigned during the construction of the training loop.
+
+### Metrics
 A `Metric` is a callable function on feed inputs and model outputs. It also has a name, which is default to the class name of the metric.
 
 Interface requirements:
@@ -12,15 +55,112 @@ Optionally:
 - `@property name(self) -> str`  
   Override the name of the metric. You may also implement this by setting a `name` class attribute, or by setting an instance attribute, e.g., `self.name`.
 
-### `Loss`
+`torch.redstone` contains implementations for binary and categorical accuracy (`BinaryAcc` and `CategoricalAcc`) that has a `redstone()` method to construct a `Metric` from, with a default name `Acc`.
+`torch.redstone` also adds a `redstone()` method to all the `torch.nn` losses that conveniently converts it into an instance of `Metric`:
+
+> ```python
+> redstone(self, name: str = ..., pred_path: AttrPathType = 'logits', label_path: AttrPathType = 'y')
+> ```
+
+Parameters:
++ `name`: the name of the metric. Defaults to `Loss` for `torch.nn` losses and `Acc` for `BinaryAcc` and `CategoricalAcc`.
++ `pred_path`: the prediction attribute that we should visit to apply the loss. Defaults to `logits`. Please kindly visit the design principles page if you don't understand what this means and you care about it.
++ `label_path`: the target attribute that we should visit to apply the loss. Defaults to `y`.
+
+Example:
+```python
+torch.nn.CrossEntropyLoss().redstone()
+```
+
+### Losses
 A `Loss` is similar to a `Metric`, but it can also access metric values so metrics can be easily aggregated into a loss function.
 
 Interface requirements:
 - `__callable__(self, inputs, model_return, metrics) -> torch.Tensor`  
   You need to return a single-element tensor. In most use cases, the loss should be differentiable.
 
-### `Processor`
-A `Processor` receives callbacks from the training loop. It can access or modify various aspects of training. `torch.redstone` has several built-in processors: a training process logger, a checkpoint saver, as well as some training techniques like adversarial training.
+The `DefaultLoss` returns `metrics.loss`, i.e. the `Metric` whose name is either `LOSS`, `Loss` or `loss`.
+
+You may also implement a metric as both a `Metric` as a `Loss`, by giving a default value to `metrics`, e.g., `None`. For example:
+
+```python
+class MSELoss(rst.Loss, rst.Metric):
+    def __call__(self, inputs, model_return, metrics=None) -> torch.Tensor:
+        return F.mse_loss(model_return.logits, inputs.y)
+```
+
+`torch.redstone` adds a `redstone()` method to all the `torch.nn` losses. The return value of the method (described in detail in the `Metric` section) is both a `Metric` and a `Loss`.
+
+### Processors
+A `Processor` receives callbacks from the training loop. It can access or modify various aspects of training. `torch.redstone` has several built-in processors: a training process logger `Logger`, a checkpoint saver `BestSaver`, as well as some training techniques like adversarial training `AdvTrainingPGD`.
+
+Utility methods:
+> ```python
+> feed(self, model: nn.Module, inputs)
+> ```
+Feeds the inputs to the model, applying the `Adapter`. (Directly forwarding `model` does not apply the adapter, which may incur trouble sometimes.)
+
+Attributes:
+- `gscaler`: `torch.cuda.amp.GradScaler`. If you need to run backward propagations (BP) in the processor, and you want to best support `amp`, you will need to scale the gradients by calling `self.gscaler.scale` on the target before you BP.
+
+Available callbacks:
+- `pre_forward(self, inputs, model: nn.Module) -> Any`  
+  Run before the forward of the `model` is called. `inputs` are transformed by `Adapter` before calling the method. If you return anything, the inputs will be replaced by the return value in the later processing chain as well as the model step.
+- `post_forward(self, inputs, model: nn.Module, model_return) -> Any`  
+  Run after the forward pass of the `model` and before the backward pass. If you return anything, the `model_return` will be replaced by the return value in the later processing chain as well as the metric & loss computations and the backward pass.
+- `post_step(self, model: nn.Module, optimizer: torch.optim.Optimizer, metrics)`  
+  Run after the backward pass of the `model` after the `optimizer` has updated the `model`.
+- `pre_epoch(self, model: nn.Module, epoch: int)`  
+  Run before a new epoch begins.
+- `post_epoch(self, model: nn.Module, epoch: int, epoch_result: EpochResultInterface)`  
+  Run after an epoch ends.
+
+## Available Implemented Interfaces
+
+## Hooks for Hacking Models
+In many cases, especially in the initial exploration stage of your research, you may want to track the output from some layer in an existing model to add some regularizations or apply some analysis to get your insights. You may also want to modify the input to some layer of that model. However, the layer may be deep inside some nested structures of the implementation, and you end up copying the whole model implementation, tweaking that layer, and propagate the output all the way along the call stack, messing up the code base. The process is also time inefficient.
+
+With these hooks provided by `torch.redstone`, you can perform these processes easily. The author has a concern currently, however, if more and more code are tweaked by hooks stacked over each other, they may become harder to read. This may be mitigated by code generation that applies the hacks automatically, but the feature is still under development. Currently, it is suggested to only do the hacking when exploring, and reorganize the code before publishing after you have settled to a final architecture.
+
+The procedure for hooking usually consists of two stages: registration and execution. The registration is done during the initialization, and only once. The execution stage runs every time you call the model.
+
+### `catch_input_to`
+> ```python
+> rst.catch_input_to(module: nn.Module, check_catch_count: Optional[int] = 1)
+> ```
+Registers a hook to catch inputs to the `module`. Returns a hook structure.
+
+After a forward step is run in the `module`, you may call `.get()` on the hook structure to obtain the forward. If `check_catch_count` is a positive number, checks that exactly such count of `forward` is called before you `get()`. You may get more than once if more than one forward passes is run. The result will be catched in execution order.
+
+Only positional arguments are caught. If the input to the module has more than 1 positional arguments, the result would be a tuple. Otherwise, it would be that single argument object.
+
+You may call `dispose()` to release the catch. It will also automatically release itself if you no longer keeps a reference to the hook structure.
+
+### `catch_output_from`
+> ```python
+> rst.catch_output_from(module: nn.Module, check_catch_count: Optional[int] = 1, raise_stop_execution: bool = False)
+> ```
+Similar to `catch_input_to`, with an additional parameter `raise_stop_execution` to stop the execution by raising an exception (e.g., in a big model where you only want the outputs from some early layer). It is recommended to use it together with `catching_scope()`, for example:
+
+```python
+tch = Net()  # teacher model
+# registration stage
+tch_catch = rst.catch_output_from(tch.feat.conv3, raise_stop_execution=True)
+```
+```python
+# execution stage in forward of another model
+with rst.catching_scope():
+    tch(x)  # stops once we have outputs from the tch.feat.conv3 layer
+tch_feat = tch_catch.get()  # gets hooked output features from the conv3 layer
+```
+
+### `modify_input_to`
+> ```python
+> rst.modify_input_to(module: nn.Module, apply_func)
+> ```
+Modifies the input to the module by applying `apply_func`. You only receive the positional arguments to the forward call in `apply_func`. You may return a single object or a tuple, if there are one or more positional arguments to the forward pass, respectively.
+
+You may call `.dispose()` on the returned structure to remove the modification.
 
 ## Utility Functions
 ### `seed`
@@ -108,10 +248,10 @@ Basic multi-layer perceptron (MLP), also called dense or fully connected (FC) ne
 **Note**: The output layer is also normalized and activated.
 
 Parameters:
-+ sizes: sizes of layers, including the input. `[n_in, h_1, h_2, ..., n_out]`.
-+ n_group_dims: 0 if input is of shape `[B, C]`, 1 if `[B, C, N]`, 2 if `[B, C, H, W]`, 3 if `[B, C, D, H, W]`.
-+ activation: a `Tensor -> Tensor` function. Defaults to `torch.relu`.
-+ norm: 'batch', 'instance', or `None`. Normalization layers type.
++ `sizes`: sizes of layers, including the input. `[n_in, h_1, h_2, ..., n_out]`.
++ `n_group_dims`: 0 if input is of shape `[B, C]`, 1 if `[B, C, N]`, 2 if `[B, C, H, W]`, 3 if `[B, C, D, H, W]`.
++ `activation`: a `Tensor -> Tensor` function. Defaults to `torch.relu`.
++ `norm`: 'batch', 'instance', or `None`. Normalization layers type.
 
 ### `Lambda`
 > ```python3
