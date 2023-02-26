@@ -42,7 +42,7 @@ You may set to skip training or valiation by setting `train` and `val` to `False
 
 You may limit the maximum steps (batches) to run by setting `max_steps`.
 
-A progress bar will be displayed along with average statistics if `quiet` is `False.
+A progress bar will be displayed along with average statistics if `quiet` is `False`.
 
 > ```python
 > create_data_loader(self, data: Union[Dataset, list], is_train: bool)
@@ -190,7 +190,88 @@ Run before a new epoch begins.
 > ```
 Run after an epoch ends.
 
+## Utility Structures
+### `ObjectProxy`
+It is recommended that you pass around and work with `ObjectProxy` in `torch.redstone`. It is basically a `dict` with attribute access. It is recommended to visit it with attribute access. The `metrics` object returned and used in interfaces is a type of `ObjectProxy`.
+
+**Example:**
+```python
+inputs = rst.ObjectProxy(x=2)
+inputs.y = 3
+print(inputs)
+# ObjectProxy(x=2, y=3)
+```
+
+`ObjectProxy` can be nested, and you can also nest it with other kinds of containers.
+
+**Utility methods:**
+> ```python
+> @classmethod
+> ObjectProxy.zip(cls, **kwargs) -> Generator[ObjectProxy]
+> ```
+`zip(k1=v1, k2=v2, ...)`, where `v1`, ... are iterable into an `ObjectProxy` sequence.
+
+Each `ObjectProxy` has attributes `k1`, `k2`, ... whose values are
+the corresponding items in `v1`, `v2`, ...
+
+**Example:**
+```python
+[*rst.ObjectProxy.zip(x=[1,2], y=[2,3])]
+# [ObjectProxy(x=1, y=2), ObjectProxy(x=2, y=3)]
+```
+
+A good thing with `ObjectProxy` over a `dict` is that you can add type annotation to it. You will then have auto-completion and other IDE features available with `ObjectProxy`
+
+**Example:**
+```python
+class ModelOutput:
+    logits: torch.Tensor
+
+...
+class ActivationModule(torch.nn.Module):
+    def forward(self, x) -> ModelOutput:
+        return rst.ObjectProxy(logits=torch.softmax(x, dim=-1))
+
+class Top5Acc(rst.Metric):
+    name = "Acc@5"
+    def __call__(self, inputs, model_return: ModelOutput) -> torch.Tensor:
+        # Here you have auto-completion on `model_return`!
+```
+
+### `AttrPath` and `AttrPathType`
+In many places in `torch.redstone`, you will see `AttrPathType`. It is a representation for the attribute path in an object. In `torch.redstone`, it is widely used together with `ObjectProxy`.
+
+`AttrPath.output.logits`, `"output.logits"` and `lambda x: x.output.logits` are all valid `AttrPathType` instances, and they refer to the same thing: `torch.redstone` will visit the `x.output.logits` attribute on a given object `x` with this `AttrPathType`.
+
+`None` is a special `AttrPathType` instance. It refers to the object itself, without visiting any attribute, equivalent to `lambda x: x`.
+
 ## Available Implemented Interfaces
+### `Logger`
+> ```python
+> rst.Logger(exp_name: str = "training", directory: str = "./logs/")
+> ```
+
+Subclass of `rst.Processor`. Implements the `post_epoch` callback.
+
+A logger that logs all training and validation metrics to a `.csv` file.
+The file name would be `exp_name_<timestamp>.csv`
+The directory (and its parents) will be automatically created if not already existing.
+
+**Utility methods:**
+> ```python
+> get_file_path(self) -> str
+> ```
+Returns the current file path to write logs to.
+
+> ```python
+> write_log(self, *data) -> None
+> ```
+Appends a row of data to the `.csv` file.
+
+### `BestSaver`
+> ```python
+> rst.Logger(exp_name: str = "training", directory: str = "./logs/")
+> ```
 
 ## Hooks for Hacking Models
 In many cases, especially in the initial exploration stage of your research, you may want to track the output from some layer in an existing model to add some regularizations or apply some analysis to get your insights. You may also want to modify the input to some layer of that model. However, the layer may be deep inside some nested structures of the implementation, and you end up copying the whole model implementation, tweaking that layer, and propagate the output all the way along the call stack, messing up the code base. The process is also time inefficient.
@@ -310,6 +391,12 @@ Sample shapes:
 [K, A * B, C] -- xreshape [A, B] dim 1 --> [K, A, B, C]
 [K, A * B, C * D] -- xreshape [A, -1, D] s -2 --> [K, A, B * C, D]
 ```
+
+### `visit_attr`
+> ```python3
+> visit_attr(Q, attr: AttrPathType) -> Any
+> ```
+Visits the attribute specified by `attr` in object `Q`. See the section on [`AttrPathType`](#AttrPathType) for details about `attr`.
 
 ## Utility NN Modules
 ### `MLP`
