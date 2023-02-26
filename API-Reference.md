@@ -380,3 +380,4 @@ The available polyfills are:
 | [`torch.arcsin`](https://pytorch.org/docs/stable/generated/torch.arcsin.html) | 1.7 |
 | [`torch.arctan`](https://pytorch.org/docs/stable/generated/torch.arctan.html) | 1.7 |
 | [`torch.broadcast_to`](https://pytorch.org/docs/1.8.0/generated/torch.broadcast_to.html#torch.broadcast_to) | 1.8 |
+| [`torch.autocast`](https://pytorch.org/docs/stable/amp.html#torch.autocast) | 1.10 |
