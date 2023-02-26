@@ -396,7 +396,7 @@ Sample shapes:
 > ```python3
 > visit_attr(Q, attr: AttrPathType) -> Any
 > ```
-Visits the attribute specified by `attr` in object `Q`. See the section on [`AttrPathType`](#AttrPathType) for details about `attr`.
+Visits the attribute specified by `attr` in object `Q`. See the section on [`AttrPathType`](#attrpath-and-attrpathtype) for details about `attr`.
 
 ## Utility NN Modules
 ### `MLP`
