@@ -122,7 +122,7 @@ Override the name of the metric. You may also implement this by setting a `name`
 
 **Parameters:**
 + `name`: the name of the metric. Defaults to `Loss` for `torch.nn` losses and `Acc` for `BinaryAcc` and `CategoricalAcc`.
-+ `pred_path`: the prediction attribute that we should visit to apply the loss. Defaults to `logits`. Please kindly visit the design principles page if you don't understand what this means and you care about it.
++ `pred_path`: the prediction attribute that we should visit to apply the loss. Defaults to `logits`. For more details about `AttrPathType`, please see [here](#attrpath-and-attrpathtype).
 + `label_path`: the target attribute that we should visit to apply the loss. Defaults to `y`.
 
 **Example:**
@@ -190,6 +190,20 @@ Run before a new epoch begins.
 > ```
 Run after an epoch ends.
 
+### Adapters
+Anything that can be implemented with adapters can also be implemented via processors. However, it is quite frequent that you may need to adapt the input/output protocol between various sources of models in a project. Adapter is the most convenient way to go.
+
+**Available transforms:**
+> ```python
+> transform(self, inputs) -> Any
+> ```
+Transform the entries from the data loader. Default to an identity function. Processors see the result of this stage.
+
+> ```python
+> feed(self, net: nn.Module, inputs) -> Any
+> ```
+Feed the inputs into the network and return the outputs, possibly transforming before you call the `net` forward pass or after you have got the return value. The inputs have been transformed by the `transform` function, and processed by processors. Default to simply call network and return.
+
 ## Utility Structures
 ### `ObjectProxy`
 It is recommended that you pass around and work with `ObjectProxy` in `torch.redstone`. It is basically a `dict` with attribute access. It is recommended to visit it with attribute access. The `metrics` object returned and used in interfaces is a type of `ObjectProxy`.
@@ -220,7 +234,7 @@ the corresponding items in `v1`, `v2`, ...
 # [ObjectProxy(x=1, y=2), ObjectProxy(x=2, y=3)]
 ```
 
-A good thing with `ObjectProxy` over a `dict` is that you can add type annotation to it. You will then have auto-completion and other IDE features available with `ObjectProxy`
+A good thing with `ObjectProxy` over a `dict` is that you can add type annotation to it. You will then have auto-completion and other IDE features available with `ObjectProxy`.
 
 **Example:**
 ```python
@@ -237,6 +251,21 @@ class Top5Acc(rst.Metric):
     def __call__(self, inputs, model_return: ModelOutput) -> torch.Tensor:
         # Here you have auto-completion on `model_return`!
 ```
+
+### `ResultInterface` and `EpochResultInterface`
+These are actually `ObjectProxy` instantiations. The definitions are:
+```python
+class ResultInterface:
+    metrics: ObjectProxy
+    inputs: Optional[Any]
+    preds: Optional[Any]
+
+
+class EpochResultInterface:
+    train: Optional[ResultInterface]
+    val: Optional[ResultInterface]
+```
+They are return values of `DefaultLoop.epoch` and `DefaultLoop.run`, respectively. `EpochResultInterface` is also an input to the `post_epoch` callback of `rst.Processor`.
 
 ### `AttrPath` and `AttrPathType`
 In many places in `torch.redstone`, you will see `AttrPathType`. It is a representation for the attribute path in an object. In `torch.redstone`, it is widely used together with `ObjectProxy`.
@@ -270,8 +299,62 @@ Appends a row of data to the `.csv` file.
 
 ### `BestSaver`
 > ```python
-> rst.Logger(exp_name: str = "training", directory: str = "./logs/")
+> rst.BestSaver(
+>     metric: AttrPathType = "acc",
+>     model_name: str = "model", directory: str = "./logs/",
+>     lower_better: bool = False, verbose=1
+> )
 > ```
+
+Subclass of `rst.Processor`. Implements the `post_epoch` callback.
+
+Saves the best model `state_dict` according to `metric`. The file name would be `model_name_<timestamp>.dat`. The directory (and its parents) will be automatically created if not already existing.
+
+A `str` `metric` defaults to the validation metric with its name in lower-case and sanitized (non-ASCII characters are replaced by `'_'`). If the validation is turned off (`run` with `val=False`), the training metric is used. Otherwise, the [`AttrPathType`](#attrpath-and-attrpathtype) refers to the complete `EpochResultInterface`.
+
+You may pass `lambda _: time.time()` to always save the latest results.
+
+If `verbose` is larger than or equal to `1`, a message is printed when a new best is seen.
+
+### `BestLossSaver`
+A specialized `BestSaver` with `"loss"` as the name of metric to watch, and `lower_better` set to `True`.
+
+### `AdvTrainingPGD`
+> ```python
+> rst.AdvTrainingPGD(
+>     loss_metric: Metric,
+>     no_perturb_attrs: List[AttrPathType]=[],
+>     eps=0.03, step_scale=0.5, n_steps=8, attack_at_test=False
+> )
+> ```
+Subclass of `rst.Processor`. Implements the `pre_forward` callback.
+
+Processor for L_inf PGD adversarial (robust) training.
+
+**Parameters:**
++ `loss_metric`: the `Metric` to apply PGD on. In the most frequent use case this would be a cross entropy loss.
++ `no_perturb_attrs`: attributes to skip when applying perturbation. The path is relative to the inputs structure after `Adapter` transform.
++ `eps`: L_inf distance limit of perturbation.
++ `step_scale`: step size of PGD will be `step_scale * eps`.
++ `n_steps`: number of steps to go in PGD iteration.
++ `attack_at_test`: whether to perform the operation in validation passes.
+
+### `DirectPredictionAdapter`
+> ```python
+> rst.DirectPredictionAdapter()
+> ```
+Subclass of `rst.Adapter`.
+
+Adapter for a common protocol in PyTorch. Transforms `(x, y)` pairs from dataloder into `ObjectProxy(x=x, y=y)` and wraps a single model output into `ObjectProxy(logits=output)`.
+
+### `TorchMetric`
+> ```python
+> rst.TorchMetric(
+>     torch_module: nn.Module, name = 'Loss',
+>     pred_path: AttrPathType = 'logits', label_path: AttrPathType = 'y'
+> )
+> ```
+Wraps a PyTorch module as a `Loss` and a `Metric`. See the documentation of [`.redstone()`](#metrics) for parameters.
 
 ## Hooks for Hacking Models
 In many cases, especially in the initial exploration stage of your research, you may want to track the output from some layer in an existing model to add some regularizations or apply some analysis to get your insights. You may also want to modify the input to some layer of that model. However, the layer may be deep inside some nested structures of the implementation, and you end up copying the whole model implementation, tweaking that layer, and propagate the output all the way along the call stack, messing up the code base. The process is also time inefficient.
@@ -394,9 +477,21 @@ Sample shapes:
 
 ### `visit_attr`
 > ```python3
-> visit_attr(Q, attr: AttrPathType) -> Any
+> rst.visit_attr(Q, attr: AttrPathType) -> Any
 > ```
 Visits the attribute specified by `attr` in object `Q`. See the section on [`AttrPathType`](#attrpath-and-attrpathtype) for details about `attr`.
+
+### `sanitize_name`
+> ```python3
+> rst.sanitize_name(name: str) -> str
+> ```
+Replaces any character that is not ASCII letters or digits with `'_'`.
+
+### `take_first`
+> ```python3
+> rst.take_first(iterable, n: int) -> iter
+> ```
+Takes the first `n` elements of the `iterable` as a new iterator.
 
 ## Utility NN Modules
 ### `MLP`
@@ -434,6 +529,8 @@ net = torch.nn.Sequential(rst.Lambda(lambda x: x * 2))
 print(net(torch.ones(5)))
 # tensor([2., 2., 2., 2., 2.])
 ```
+
+### `BinaryAcc`
 
 ## Utility Classes
 ### `Meter`
