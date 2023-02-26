@@ -530,7 +530,32 @@ print(net(torch.ones(5)))
 # tensor([2., 2., 2., 2., 2.])
 ```
 
+### `GetItem`
+> ```python3
+> rst.GetItem(index: int)
+> ```
+
+Subclass of `torch.nn.Module`.
+
+Indexes the input to the module and returns the result.
+
 ### `BinaryAcc`
+> ```python3
+> rst.BinaryAcc(th_logits = 0.0, th_label = 0.5)
+> ```
+
+Subclass of `torch.nn.Module`.
+
+Computes the accuracy of a binary classification in `forward(self, inputs, targets)`. The classification threshold of model output is `th_logits`. Threshold of the label is `th_label`. Has a `.redstone()` method same as those described in the [`Metric`](#metrics) section.
+
+### `CategoricalAcc`
+> ```python3
+> rst.CategoricalAcc(dim = 1)
+> ```
+
+Subclass of `torch.nn.Module`.
+
+Computes the accuracy of a multi-classification in `forward(self, inputs, targets)`. The classification logits is along the `dim` (the size of the `dim` should be the number of classes). The targets should be integers specifying the class labels instead of using a one-hot encoding. Has a `.redstone()` method same as those described in the [`Metric`](#metrics) section.
 
 ## Utility Classes
 ### `Meter`
