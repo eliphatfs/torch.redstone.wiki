@@ -16,7 +16,7 @@
 > ```
 This is a central class in `torch.redstone`, the default training loop. In most cases, it would be sufficient to use this class to train and test models. If you need to do more customization, you may also derive a new class that inherits this `DefaultLoop`.
 
-Please see the dedicated documentation for the design principles in `torch.redstone` (WIP).
+Please see the [[dedicated documentation|Design]] for the design principles in `torch.redstone`.
 
 **Parameters:**
 + `model`: the target model in operation.
