@@ -27,7 +27,7 @@ class MNISTTask(rst.Task):
 def main(epochs=10):
     # create our resnet18 model
     model = torchvision.models.resnet18(num_classes=10)
-    # placing the model onto cuda if available
+    # place the model onto cuda if available
     # data tensors will be transferred to the same device as the model automatically by redstone
     if torch.cuda.is_available():
         model = model.cuda()
