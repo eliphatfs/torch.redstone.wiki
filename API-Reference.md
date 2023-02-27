@@ -319,6 +319,17 @@ If `verbose` is larger than or equal to `1`, a message is printed when a new bes
 ### `BestLossSaver`
 A specialized `BestSaver` with `"loss"` as the name of metric to watch, and `lower_better` set to `True`.
 
+### `LatestSaver`
+> ```python
+> rst.BestSaver(fmt = "model_{start_time}", cond = lambda epoch: True, directory = "./logs/")
+> ```
+Save latest checkpoints, with optional `cond` of checking according to epoch number (starting `0`).
+
+Return `False` in `cond(epoch)` to skip a save.
+
+`fmt` can have parameters `{start_time}` and `{epoch}` to specialize save path for different training sessions and epochs.
+It supports python formatting, e.g., `{epoch:04}`.
+
 ### `AdvTrainingPGD`
 > ```python
 > rst.AdvTrainingPGD(
