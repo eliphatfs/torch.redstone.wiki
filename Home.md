@@ -2,6 +2,7 @@ Welcome to the `torch.redstone` documentation!
 
 ## Pages
 + [[Getting Started|Getting Started]]
++ [[Design|Design]]
 + [[Polyfills|API Reference#Polyfills]]
 + [[API Reference|API Reference]]
 
