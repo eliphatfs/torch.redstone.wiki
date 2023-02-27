@@ -9,19 +9,35 @@ from torchvision.transforms.functional import to_tensor
 class MNISTTask(rst.Task):
 
     def data(self):
-        transform = lambda x: to_tensor(x.convert('RGB'))
+        transform = lambda x: to_tensor(x.convert('RGB'))  # grayscale to RGB since the model requires 3 channels
         train = MNIST('logs', True, transform, download=True)
         test = MNIST('logs', False, transform, download=True)
-        return train, test
+        return train, test  # the datasets yield a series of tuples (img, label)
 
     def metrics(self):
+        # categorical accuracy and cross entropy loss metrics
+        # call `.redstone` to convert supported `nn.Module` into a `rst.Metric`
+        # the accuracy defaults with the name `Acc` and the loss defaults with the name `Loss`
+        # by default, the logits are read from `model_outputs.logits` and `inputs.y`
+        # however, the inputs are (img, label) and outputs are direct predictions probability logits
+        # thus, we need a `DirectPredictionAdapter`. (see below)
         return [rst.CategoricalAcc().redstone(), torch.nn.CrossEntropyLoss().redstone()]
 
 
 def main(epochs=10):
+    # create our resnet18 model
     model = torchvision.models.resnet18(num_classes=10)
+    # placing the model onto cuda if available
+    # data tensors will be transferred to the same device as the model automatically by redstone
     if torch.cuda.is_available():
         model = model.cuda()
+    # run a training loop with the model on MNIST task
+    # the `DirectPredictionAdapter` transforms (x, y) inputs into ObjectProxy(x=x, y=y)
+    # and wraps the model output into ObjectProxy(logits=output)
+    # using ObjectProxy is recommended in redstone, as you can easily adapt to multiple models
+    # and datasets with an adapter
+    # you can also add type annotations for your ObjectProxy interface so you have better
+    # development experience with modern IDEs
     rst.DefaultLoop(
         model, MNISTTask(), optimizer='adam',
         adapter=rst.DirectPredictionAdapter(),
@@ -33,6 +49,7 @@ if __name__ == '__main__':
     main()
 ```
 
+Sample output:
 ```plain
 T 00 Acc: 0.9634 Loss: 0.1191: 100%|████████████████████████████████████████████████████████| 235/235 [00:13<00:00, 17.22it/s]
 V 00 Acc: 0.9846 Loss: 0.0477: 100%|██████████████████████████████████████████████████████████| 40/40 [00:01<00:00, 34.43it/s] 
