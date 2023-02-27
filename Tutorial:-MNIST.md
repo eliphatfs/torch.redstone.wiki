@@ -4,6 +4,7 @@ import torchvision
 import torch_redstone as rst
 from torchvision.datasets import MNIST
 from torchvision.transforms.functional import to_tensor
+# import torch, torch_redstone and torchvision stuff
 
 
 class MNISTTask(rst.Task):
