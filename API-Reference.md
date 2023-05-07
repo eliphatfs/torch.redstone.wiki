@@ -504,6 +504,13 @@ Replaces any character that is not ASCII letters or digits with `'_'`.
 > ```
 Takes the first `n` elements of the `iterable` as a new iterator.
 
+## Math Functions
+### `log1m_exp`
+> ```python3
+> rst.log1m_exp(arr_x: Tensor) -> Tensor
+> ```
+Computes `x -> log(1 - exp(x))` in a numerically stable manner.
+
 ## Utility NN Modules
 ### `MLP`
 > ```python3
