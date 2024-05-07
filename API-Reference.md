@@ -30,7 +30,7 @@ This is a central class in `torch.redstone`, the default training loop. In most 
 + `scheduler_base`: the base step of the learning rate scheduler. According to the value (`epoch` or `step`), the learning rate schedule will be advanced each epoch or each iteration step, respectively.
 + `batch_size`: the batch size used to create the data loaders. Ignored if the `Task` returns data loaders already. Keyword-only argument. Defaults to `32`.
 + `num_workers`: the number of worker processes of the data loaders. Ignored if the `Task` returns data loaders already. Keyword-only argument. Defaults to `0` (data loaders run in the main process).
-+ `amp`: enable or disable automatic mixed precision. Various operations would be converted into `FP16` operations instead of the default `FP32` to save memory, and also time if you have a moderately new CUDA GPU with tensor cores. In a few cases, e.g., empirically, precision tasks like image super resolution, you may see a significant decrease in model performance metrics with `amp`. Otherwise, it would be great to enable `amp`. Keyword-only argument. Defaults to `False`.
++ `amp`: enable or disable automatic mixed precision. Various operations would be converted into `FP16` operations instead of the default `FP32` to save memory, and also time if you have a moderately new CUDA GPU with tensor cores. In a few cases, e.g., empirically, precision tasks like image super resolution, you may see a significant decrease in model performance metrics with `amp`. Otherwise, it would be great to enable `amp`. Keyword-only argument. Defaults to `False`. It is recommended to specify `torch.bfloat16` or `torch.float16` explicitly in this argument on supported GPUs.
 
 **Methods:**
 > ```python
@@ -174,6 +174,11 @@ Run before the forward of the `model` is called. `inputs` are transformed by `Ad
 > post_forward(self, inputs, model: nn.Module, model_return) -> Any
 > ```
 Run after the forward pass of the `model` and before the backward pass. If you return anything, the `model_return` will be replaced by the return value in the later processing chain as well as the metric & loss computations and the backward pass.
+
+> ```python
+> pre_step(self, model: nn.Module, optimizer: torch.optim.Optimizer, metrics)
+> ```
+Run after the backward pass of the `model` before the `optimizer` has updated the `model`. New in `0.0.6`.
 
 > ```python
 > post_step(self, model: nn.Module, optimizer: torch.optim.Optimizer, metrics)
@@ -349,6 +354,21 @@ Processor for L_inf PGD adversarial (robust) training.
 + `step_scale`: step size of PGD will be `step_scale * eps`.
 + `n_steps`: number of steps to go in PGD iteration.
 + `attack_at_test`: whether to perform the operation in validation passes.
+
+### `GradientNormOperator`
+> ```python
+> rst.GradientNormOperator(
+>     clip_norm: float,
+>     reject_norm: float
+> )
+> ```
+Subclass of `rst.Processor`. Implements the `pre_step` callback. New in `0.0.6`.
+
+Processor for clipping the gradient norm and rejecting update if gradient norm for the current iteration is too large.
+
+**Parameters:**
++ `clip_norm`: the maximum scale of gradient to clip to.
++ `reject_norm`: the maximum scale of gradient that is allowed before clipping; otherwise the update would be rejected.
 
 ### `DirectPredictionAdapter`
 > ```python
